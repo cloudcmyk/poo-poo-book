@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PooPoo Book 屎書</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+/* VOICE: 安靜的展示台，讓書本身說話
+   IDEA: 一本放在黑色桌面上的實體橫式左翻書
+   PICTURE: 書本跨頁就是畫面，紙張彎曲翻頁
+   COLOUR and TYPE: 純黑 #000 背景，書中藍 #2780C4 與黃 #FFF78C 做介面點綴
+   LAYOUT: 書置中，底部一條細控制列 */
+:root{color-scheme:dark;--blue:#2780C4;--yellow:#FFF78C;--pw:600px;--ph:390px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#eee;overflow:hidden;
+  font:15px/1.4 "Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+#stage{position:fixed;inset:0 0 64px 0;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
+#wrap{position:relative;width:calc(var(--pw)*2);height:var(--ph);transition:transform .7s cubic-bezier(.4,.1,.2,1)}
+#book{position:absolute;inset:0;perspective:calc(var(--pw)*4);perspective-origin:50% 40%}
+.leaf{position:absolute;left:50%;top:0;width:var(--pw);height:var(--ph);transform-origin:0 50%;transform-style:preserve-3d;cursor:pointer}
+.leaf.off{display:none}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-size:var(--pw) var(--ph);background-repeat:no-repeat}
+.face.b{transform:rotateY(180deg)}
+.op .face.f::after,.op .face.b::after{content:"";position:absolute;inset:0;pointer-events:none}
+.op .face.f::after{background:linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,.06) 3%,transparent 9%)}
+.op .face.b::after{background:linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,.06) 3%,transparent 9%)}
+.half .face{opacity:.6}
+.curl{position:absolute;inset:0;transform-style:preserve-3d;display:none}
+.leaf.curling .curl{display:block}.leaf.curling>.face{display:none}
+.s{position:absolute;top:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d}
+.s .face{inset:0 -0.5px}
+.op .s .face::after{display:none}
+/* pull-out heart */
+#drape,#dots{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:450;overflow:visible}
+#drape{opacity:0}
+#dots{opacity:0;transition:opacity .2s}#dots.on{opacity:1;transition:opacity .4s}
+#dots path{fill:none;stroke:#2780C4;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+#dots circle{fill:#2780C4}
+#drape path{fill:none;stroke:#2780C4;stroke-width:7;stroke-linecap:round}
+#pull{position:absolute;z-index:500;display:none;touch-action:none}
+#pull.show{display:block}
+.asm{position:absolute;left:0;top:0;perspective:1600px;transform-style:preserve-3d}
+#asmL{display:none}#pull.left #asmL{display:block}#pull.left #asmR{display:none}
+.ppl{position:absolute;top:0;transform-origin:100% 50%;transform-style:preserve-3d;cursor:grab}
+.ppl>.face{background-size:100% 100%}
+#pull.closed .ppl .ppl{visibility:hidden}
+.pp{position:absolute;top:0;transform-origin:0 50%;transform-style:preserve-3d;cursor:grab}
+.pp>.face{background-size:100% 100%}
+#pull.closed .pp .pp{visibility:hidden}
+#pull.closed .asm{visibility:hidden}
+#hint{position:absolute;z-index:501;font-size:13px;color:#1d1d1d;background:var(--yellow);padding:6px 12px;border-radius:99px;
+  white-space:nowrap;pointer-events:none;transition:opacity .3s;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#hint.hide{opacity:0}
+/* controls */
+#bar{position:fixed;left:0;right:0;bottom:0;height:64px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px}
+button{font:inherit;color:#eee;background:#141414;border:1px solid #2a2a2a;border-radius:99px;height:44px;min-width:44px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover{border-color:var(--blue)}button:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+button[disabled]{opacity:.35;cursor:default}
+button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#label{min-width:9.5em;text-align:center;font-variant-numeric:tabular-nums;color:#bbb;font-size:14px}
+#seek{width:min(260px,28vw);accent-color:var(--yellow)}
+#brand{position:fixed;left:18px;top:14px;font-weight:800;letter-spacing:.02em;color:var(--yellow);font-size:15px}
+#brand span{color:#777;font-weight:400;margin-left:8px;font-size:13px}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:#777;font-size:14px;pointer-events:none;transition:opacity .4s}
+@media(max-width:640px){#seek{display:none}#label{min-width:7em}button{padding:0 10px}#brand span{display:none}}
+@media(prefers-reduced-motion:reduce){#wrap{transition:none}}
+</style>
+</head>
+<body>
+<div id="brand">PooPoo Book 屎書<span>點頁面或拖曳頁角翻頁・方向鍵也可以</span></div>
+<div id="stage"><div id="wrap"><div id="book"></div>
+  <svg id="dots" viewBox="0 0 5292 1724" preserveAspectRatio="none" aria-hidden="true"><path/><circle r="13" cx="-99" cy="-99"/></svg>
+  <svg id="drape" viewBox="0 0 5292 1724" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div id="pull" class="closed"><div class="asm" id="asmR"></div><div class="asm" id="asmL"></div></div>
+  <div id="hint" class="hide">← 向左拉開 ・ 向右拉開 →</div>
+</div></div>
+<div id="bar">
+  <button id="prev" aria-label="上一頁"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="label">封面</div>
+  <button id="next" aria-label="下一頁"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <input id="seek" type="range" min="0" max="30" value="0" aria-label="跳頁">
+  <button id="snd" aria-label="翻頁音效" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wave" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg></button>
+  <button id="fs" aria-label="全螢幕"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+<div id="load">載入中…</div>
+<script>
+{
+const pad=n=>String(n).padStart(2,'0');
+// ---- leaf list: [front, back, name-front, name-back, kind]
+const L=[];
+for(let n=1;n<=57;n+=2){
+  L.push({f:'p'+pad(n),b:'p'+pad(n+1),nf:pad(n),nb:pad(n+1),k:'op'});
+  if(n===29)L.push({f:'t1f',b:'t1b',nf:'透明頁',nb:'透明頁',k:'clear'});
+  if(n===33)L.push({f:'t2f',b:'t2b',nf:'透明頁',nb:'透明頁',k:'half'});
+}
+L[0].nf='封面';L[0].nb='封面內';L[L.length-1].nb='封底';
+L[0].k='cover';
+const N=L.length, HEART=L.findIndex(l=>l.f==='p47'), STRIPS=12;
+const url=id=>`img/${id}.webp`;
+const book=document.getElementById('book'),wrap=document.getElementById('wrap'),stage=document.getElementById('stage');
+let pw=600,ph=390,cur=0,busy=false,sound=true,actx=null;
+
+// ---- build leaves
+const els=L.map((l,i)=>{
+  const d=document.createElement('div');
+  d.className='leaf off '+(l.k==='op'?'op':l.k==='half'?'half':'');
+  d.innerHTML=`<div class="face f"></div><div class="face b"></div><div class="curl"></div>`;
+  book.appendChild(d);d._i=i;return d;
+});
+function buildCurl(i){
+  const d=els[i];if(d._curl)return;const c=d.querySelector('.curl');let parent=c,html='';
+  const strips=[];
+  for(let s=0;s<STRIPS;s++){
+    const e=document.createElement('div');e.className='s';
+    e.innerHTML=`<div class="face f"></div><div class="face b"></div>`;
+    parent.appendChild(e);strips.push(e);parent=e;
+  }
+  d._curl=strips;layoutCurl(i);
+}
+function layoutCurl(i){
+  const d=els[i];if(!d._curl)return;const sw=pw/STRIPS,l=L[i];
+  d._curl.forEach((e,s)=>{
+    e.style.width=sw+'px';e.style.left=(s?sw:0)+'px';
+    const f=e.children[0],b=e.children[1];
+    f.style.backgroundImage=`url(${url(l.f)})`;b.style.backgroundImage=`url(${url(l.b)})`;
+    f.style.backgroundSize=b.style.backgroundSize=`${pw}px ${ph}px`;
+    f.style.backgroundPosition=`${-s*sw}px 0`;b.style.backgroundPosition=`${-(pw-(s+1)*sw)}px 0`;
+  });
+}
+// angle θ (0=right, 180=left) → transforms
+function setAngle(i,th){
+  const d=els[i];d._th=th;
+  if(!d.classList.contains('curling')){d.style.transform=`rotateY(${-th}deg)`;return}
+  d.style.transform='none';
+  const A=46*Math.sin(th*Math.PI/180);
+  const a0=Math.max(0,th-A/2),a1=Math.min(180,th+A/2),step=(a1-a0)/(STRIPS-1);
+  d._curl.forEach((e,s)=>{
+    const abs=a0+step*s;e.style.transform=`rotateY(${-(s?step:a0)}deg)`;
+    const shade=1-0.38*Math.abs(Math.sin(abs*Math.PI/180))*(abs<90?1:.7);
+    e.children[0].style.filter=e.children[1].style.filter=`brightness(${shade.toFixed(3)})`;
+  });
+}
+function curling(i,on){const d=els[i];if(on)buildCurl(i);d.classList.toggle('curling',on);setAngle(i,d._th||0)}
+
+// ---- visibility window, z-order, images
+const loaded=new Set();
+function want(i){const l=L[i];[l.f,l.b].forEach(id=>{if(!loaded.has(id)){loaded.add(id);new Image().src=url(id)}})}
+function render(){
+  els.forEach((d,i)=>{
+    const near=i>=cur-3&&i<=cur+3;d.classList.toggle('off',!near);
+    if(near&&!d._img){d._img=1;d.children[0].style.backgroundImage=`url(${url(L[i].f)})`;d.children[1].style.backgroundImage=`url(${url(L[i].b)})`}
+    if(i>=cur-6&&i<=cur+6)want(i);
+    d.style.zIndex=i<cur?i+1:200-i;
+    if(!d.classList.contains('curling'))setAngle(i,i<cur?180:0);
+  });
+  const shift=cur===0?-pw/2:cur===N?pw/2:0;
+  wrap.style.transform=`translateX(${shift}px)`+pullShift();
+  document.getElementById('prev').disabled=cur===0;
+  document.getElementById('next').disabled=cur===N;
+  const left=cur>0?L[cur-1].nb:'',right=cur<N?L[cur].nf:'';
+  document.getElementById('label').textContent=[left,right].filter(Boolean).join('  ·  ');
+  document.getElementById('seek').value=cur;
+  updatePull();updateDrape();
+}
+
+// ---- paper sound (synthesised)
+function flipSound(soft){
+  if(!sound)return;
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==='suspended')actx.resume();
+    const t=actx.currentTime,sr=actx.sampleRate,dur=.55+Math.random()*.12;
+    const buf=actx.createBuffer(1,sr*dur|0,sr),ch=buf.getChannelData(0);
+    let flutter=0;
+    for(let k=0;k<ch.length;k++){
+      if(k%Math.floor(sr/90)===0)flutter=.45+Math.random()*.55;
+      const crack=Math.random()<.0009?3.2:1;
+      ch[k]=(Math.random()*2-1)*flutter*crack;
+    }
+    const src=actx.createBufferSource();src.buffer=buf;
+    const bp=actx.createBiquadFilter();bp.type='bandpass';bp.Q.value=.6;
+    bp.frequency.setValueAtTime(1100,t);bp.frequency.linearRampToValueAtTime(3800,t+dur*.45);bp.frequency.linearRampToValueAtTime(900,t+dur);
+    const hp=actx.createBiquadFilter();hp.type='highpass';hp.frequency.value=320;
+    const g=actx.createGain(),v=soft?.22:.42;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.5,t+.05);g.gain.linearRampToValueAtTime(v,t+dur*.42);
+    g.gain.linearRampToValueAtTime(v*.25,t+dur*.8);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    src.connect(bp).connect(hp).connect(g).connect(actx.destination);src.start(t);
+    // the soft "slap" when the page lands
+    const b2=actx.createBuffer(1,sr*.09|0,sr),c2=b2.getChannelData(0);
+    for(let k=0;k<c2.length;k++)c2[k]=(Math.random()*2-1)*Math.exp(-k/(sr*.018));
+    const s2=actx.createBufferSource();s2.buffer=b2;const lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2200;
+    const g2=actx.createGain();g2.gain.value=v*.9;s2.connect(lp).connect(g2).connect(actx.destination);s2.start(t+dur*.78);
+  }catch(e){}
+}
+
+// ---- flipping
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+function animate(i,from,to,ms,done){
+  busy=true;curling(i,true);els[i].style.zIndex=400;const t0=performance.now();
+  const step=now=>{const p=Math.min(1,(now-t0)/ms);setAngle(i,from+(to-from)*ease(p));
+    if(p<1)requestAnimationFrame(step);else{curling(i,false);busy=false;done&&done()}};
+  requestAnimationFrame(step);
+}
+function next(){if(busy||cur>=N)return;closePull();const i=cur;els[i].classList.remove('off');flipSound();
+  curling(i,true);setAngle(i,0);busy=true;cur++;render();els[i].style.zIndex=400;animate(i,0,180,950,render)}
+function prev(){if(busy||cur<=0)return;closePull();const i=cur-1;flipSound();
+  curling(i,true);setAngle(i,180);busy=true;cur--;render();els[i].style.zIndex=400;animate(i,180,0,950,render)}
+function jump(n){if(busy||n===cur)return;closePull();flipSound(true);cur=n;render()}
+
+// ---- drag to flip
+let drag=null;
+function pageX(e){const r=book.getBoundingClientRect();return (e.clientX-r.left-r.width/2)/(pw)} // -1..1 from spine
+stage.addEventListener('pointerdown',e=>{
+  if(busy||e.target.closest('#pull'))return;
+  const x=pageX(e);let i,side;
+  if(x>0&&cur<N){i=cur;side=1}else if(x<0&&cur>0){i=cur-1;side=-1}else return;
+  closePull();
+  drag={i,side,x0:e.clientX,moved:false,th:side>0?0:180};stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(!drag.moved&&Math.abs(e.clientX-drag.x0)<6)return;
+  if(!drag.moved){drag.moved=true;curling(drag.i,true);els[drag.i].style.zIndex=400;
+    if(drag.side>0)els[drag.i+1]&&els[drag.i+1].classList.remove('off');else els[drag.i-1]&&els[drag.i-1].classList.remove('off')}
+  const x=Math.max(-1,Math.min(1,pageX(e)));drag.th=Math.acos(x)*180/Math.PI;setAngle(drag.i,drag.th);
+});
+stage.addEventListener('pointerup',e=>{
+  if(!drag)return;const d=drag;drag=null;
+  if(!d.moved){d.side>0?next():prev();return}
+  const th=d.th,goLeft=d.side>0?th>60:th>120;
+  flipSound(true);
+  if(goLeft){animate(d.i,th,180,500*(180-th)/180+200,()=>{cur=d.i+1;render()})}
+  else{animate(d.i,th,0,500*th/180+200,()=>{cur=d.i;render()})}
+});
+stage.addEventListener('pointercancel',()=>{if(drag){const d=drag;drag=null;if(d.moved){curling(d.i,false);render()}}});
+
+// ---- pull-out heart (page 47): pt>0 = front strip pulled right, pt<0 = back strip pulled left
+const P={cx:0.50869,cy:824.5/1724,h:869/1724,ws:[644,644,644],wl:[644,644],hh:565};
+const pull=document.getElementById('pull'),hint=document.getElementById('hint');
+let pt=0;const pp=[],pl=[];
+// right strip: 1 stays in the heart hole, 2 and 3 unfold to the right (backs: blank, 5, 4)
+[['h1f','h6'],['h2f','h5'],['h3f','h4']].reduce((parent,[f,bk])=>{const e=document.createElement('div');e.className='pp';
+  e.innerHTML=`<div class="face f" style="background-image:url(${url(f)})"></div><div class="face b" style="background-image:url(${url(bk)})"></div>`;
+  parent.appendChild(e);pp.push(e);return e},document.getElementById('asmR'));
+// left strip: 3 (top of the folded stack) flips up and over to the left, showing 4, with 5 left in the heart hole
+[['h5','h2f'],['h4','h3f']].reduce((parent,[f,bk])=>{const e=document.createElement('div');e.className='ppl';
+  e.innerHTML=`<div class="face f" style="background-image:url(${url(f)})"></div><div class="face b" style="background-image:url(${url(bk)})"></div>`;
+  parent.appendChild(e);pl.push(e);return e},document.getElementById('asmL'));
+function pullGeom(){const H=P.h*ph,k=H/P.hh,ws=P.ws.map(w=>w*k),wl=P.wl.map(w=>w*k);return{H,ws,wl,x:pw+P.cx*pw-ws[0]/2,y:P.cy*ph-H/2}}
+function pullShift(){
+  if(cur!==HEART||pt===0)return '';const g=pullGeom(),q=Math.abs(pt);
+  const minX=Math.min(0,pt<0?g.x+(g.ws[0]-g.wl[0])/2-g.wl[1]*q-16:0),maxX=Math.max(2*pw,pt>0?g.x+g.ws[0]+(g.ws[1]+g.ws[2])*q+16:0),total=maxX-minX;
+  const sc=Math.min(1,(innerWidth-40)/total),sh=-((minX+maxX)/2-pw)*sc;
+  return ` translateX(${sh}px) scale(${sc})`;
+}
+function updatePull(){
+  const show=cur===HEART&&!busy;pull.classList.toggle('show',show);
+  const g=pullGeom();
+  pull.style.left=g.x+'px';pull.style.top=g.y+'px';pull.style.width=g.ws[0]+'px';pull.style.height=g.H+'px';
+  pp.forEach((e,k)=>{e.style.width=g.ws[k]+'px';e.style.height=g.H+'px';e.style.left=(k?g.ws[k-1]:0)+'px'});
+  document.getElementById('asmL').style.left=(g.ws[0]-g.wl[0])/2+'px';
+  pl.forEach((e,k)=>{e.style.width=g.wl[k]+'px';e.style.height=g.H+'px';e.style.left=(k?-g.wl[k]:0)+'px'});
+  const qR=Math.max(0,pt),qL=Math.max(0,-pt),a=178*(1-qR),b=178*(1-qL);
+  pp[1].style.transform=`rotateY(${-a}deg)`;pp[2].style.transform=`rotateY(${a}deg)`;
+  pl[1].style.transform=`rotateY(${b}deg)`;
+  pull.classList.toggle('closed',Math.abs(pt)<=0.001);pull.classList.toggle('left',pt<0);
+  hint.style.left=(g.x+g.ws[0]*.5)+'px';hint.style.top=(g.y+g.H+8)+'px';hint.style.transform='translateX(-50%)';
+  hint.classList.toggle('hide',!(show&&pt===0));
+}
+function applyWrap(){wrap.style.transform='translateX(0px)'+pullShift()}
+function setPull(v){
+  const from=pt,to=v,t0=performance.now(),ms=650;wrap.style.transition='none';
+  const st=now=>{const p=Math.min(1,(now-t0)/ms);pt=from+(to-from)*ease(p);if(p===1)pt=to;updatePull();applyWrap();
+    if(p<1)requestAnimationFrame(st);else wrap.style.transition=''};
+  requestAnimationFrame(st);
+}
+function closePull(){if(pt!==0){pt=0;updatePull()}}
+let pd=null;
+pull.addEventListener('pointerdown',e=>{e.stopPropagation();const r=pull.getBoundingClientRect();
+  pd={x0:e.clientX,p0:pt,moved:false,sideL:e.clientX<r.left+r.width/2};pull.setPointerCapture(e.pointerId)});
+pull.addEventListener('pointermove',e=>{if(!pd)return;const dx=e.clientX-pd.x0;if(Math.abs(dx)>5)pd.moved=true;if(!pd.moved)return;
+  const g=pullGeom(),sc=pull.getBoundingClientRect().width/g.ws[0];
+  const v=pd.p0+dx/sc/((pd.p0+dx)>=0?(g.ws[1]+g.ws[2]):g.wl[1]);
+  pt=Math.max(-1,Math.min(1,v));updatePull();wrap.style.transition='none';applyWrap()});
+pull.addEventListener('pointerup',e=>{if(!pd)return;const d=pd;pd=null;wrap.style.transition='';flipSound(true);
+  if(!d.moved){setPull(pt!==0?0:(d.sideL?-1:1));return}
+  setPull(pt>.4?1:pt<-.4?-1:0)});
+
+
+// ---- draped lines on pages 10–11: ends ride on the pages, ropes fold up as a page turns over them
+const DR=[[[273,320],[1119,1127],[2430,1456],[3527,994]],[[472,310],[1075,1377],[2575,1710],[3594,1050]],[[1157,317],[1856,759],[2688,978],[3514,961]],[[1455,587],[2035,1060],[2844,1226],[3566,1037]],[[1287,692],[1872,1325],[2829,1390],[3602,1115]],[[2333,497],[2483,1036],[3111,1389],[3636,1147]],[[1315,959],[2016,1407],[2931,1484],[3698,1166]],[[2285,968],[2642,1309],[3207,1369],[3645,1154]],[[2334,1168],[2672,1517],[3272,1492],[3597,1126]],[[921,1267],[1826,1597],[2854,1559],[3739,1183]],[[829,1362],[1757,1469],[2705,1369],[3602,1117]]];
+const LINES=L.findIndex(l=>l.f==='p11'),drape=document.getElementById('drape');
+const SP=2646,PERS=4*SP,OX=SP,OY=0.4*1724;
+drape.innerHTML=DR.map(()=>'<path/>').join('');
+const dPaths=[...drape.children];
+const bez=(b,t)=>[0,1].map(j=>(1-t)**3*b[0][j]+3*(1-t)**2*t*b[1][j]+3*(1-t)*t*t*b[2][j]+t**3*b[3][j]);
+const dS=DR.map((b,i)=>{let len=0,p=b[0];for(let k=1;k<=24;k++){const q=bez(b,k/24);len+=Math.hypot(q[0]-p[0],q[1]-p[1]);p=q}
+  const c0=Math.hypot(b[3][0]-b[0][0],b[3][1]-b[0][1]);
+  return{x:0,y:0,vx:0,vy:0,amp:c0/2600,k:9+i%4*1.6,ph:i*1.7,len,c0}});
+// where a point d units from the spine sits on screen when its leaf is turned to angle th (same curl as setAngle)
+function leafPt(th,d,y){
+  const A=46*Math.sin(th*Math.PI/180),a0=Math.max(0,th-A/2),a1=Math.min(180,th+A/2),step=(a1-a0)/(STRIPS-1),sw=SP/STRIPS;
+  let x=0,z=0,left=d;for(let s=0;s<STRIPS&&left>0;s++){const r=(a0+step*s)*Math.PI/180,seg=Math.min(sw,left);x+=Math.cos(r)*seg;z+=Math.sin(r)*seg;left-=seg}
+  const f=PERS/(PERS-z);return[OX+x*f,OY+(y-OY)*f];
+}
+const smooth=(e0,e1,v)=>{const t=Math.min(1,Math.max(0,(v-e0)/(e1-e0)));return t*t*(3-2*t)};
+let dRaf=0,dLast=0,dragging=false,thLp=180,thRp=0;
+function angleOf(i){const d=els[i];return d&&d._th!=null?d._th:(i<cur?180:0)}
+function drawDrape(t,thL,thR){
+  dS.forEach((s,i)=>{const b=DR[i];
+    const q0=thL>=179.9?b[0]:leafPt(thL,SP-b[0][0],b[0][1]);
+    const q3=thR<=0.1?b[3]:leafPt(thR,b[3][0]-SP,b[3][1]);
+    const c=Math.max(1,Math.hypot(q3[0]-q0[0],q3[1]-q0[1]));
+    // keep the rope length: as the ends come together the rope hangs lower
+    const sag=Math.sqrt(Math.max(0,s.len*s.len-c*c))/Math.sqrt(Math.max(1,s.len*s.len-s.c0*s.c0));
+    const k=Math.min(2.2,Math.max(.6,sag)),ux=(q3[0]-q0[0])/c,uy=(q3[1]-q0[1])/c;
+    let nx=-uy,ny=ux;if(ny<0){nx=-nx;ny=-ny}
+    const ou=(b[3][0]-b[0][0])/s.c0,ov=(b[3][1]-b[0][1])/s.c0;
+    const ctl=j=>{const dx=b[j][0]-b[0][0],dy=b[j][1]-b[0][1],al=(dx*ou+dy*ov)/s.c0,pe=-dx*ov+dy*ou;
+      return[q0[0]+ux*al*c+nx*pe*k,q0[1]+uy*al*c+ny*pe*k]};
+    const wob=Math.sin(t/900+s.ph)*6*s.amp,ox=s.x*s.amp,oy=(s.y+wob)*s.amp,p1=ctl(1),p2=ctl(2);
+    dPaths[i].setAttribute('d',`M${q0[0]} ${q0[1]}C${p1[0]+ox*.8} ${p1[1]+oy*.9} ${p2[0]+ox} ${p2[1]+oy} ${q3[0]} ${q3[1]}`)});
+}
+function dStep(now){
+  const dt=Math.min(.034,(now-(dLast||now))/1000);dLast=now;
+  const thL=angleOf(LINES-1),thR=angleOf(LINES);
+  // visible until another page has almost fully covered the spread
+  const v=smooth(52,68,thL)*(1-smooth(112,128,thR));
+  const dL=thL-thLp,dR=thR-thRp;thLp=thL;thRp=thR;
+  if(dL||dR)dS.forEach((s,i)=>{s.vx+=(dR-dL)*(0.9+0.3*Math.sin(i))*9;s.vy+=Math.abs(dR-dL)*6*(1+0.4*Math.cos(i*1.3))});
+  dS.forEach(s=>{s.vx+=(-s.k*s.x-1.6*s.vx)*dt;s.vy+=(-s.k*s.y-1.6*s.vy)*dt;s.x+=s.vx*dt;s.y+=s.vy*dt});
+  drape.style.opacity=v.toFixed(3);
+  if(v>0)drawDrape(now,thL,thR);
+  dRaf=(Math.abs(cur-LINES)<=2||busy||drag)?requestAnimationFrame(dStep):0;
+}
+let dWas=false;
+function updateDrape(){
+  const near=Math.abs(cur-LINES)<=2||busy;
+  if(cur===LINES&&!busy&&!dWas){thLp=angleOf(LINES-1);thRp=angleOf(LINES)}
+  dWas=cur===LINES;
+  if(near&&!dRaf){dLast=0;dRaf=requestAnimationFrame(dStep)}
+  updateDots();
+}
+stage.addEventListener('pointermove',e=>{if(cur===LINES&&!drag&&e.movementX)dS.forEach((s,i)=>{s.vx+=Math.sign(e.movementX)*Math.min(14,Math.abs(e.movementX))*.5;s.vy+=Math.min(14,Math.abs(e.movementX))*.4})});
+stage.addEventListener('pointerdown',()=>{if(!dRaf&&Math.abs(cur-LINES)<=2){dLast=0;dRaf=requestAnimationFrame(dStep)}});
+
+// ---- connect-the-dots on the 連連看 page (dots 1→59, drawn when the page opens)
+const DOTS=[[1334,283],[1373,340],[1435,387],[1505,437],[1572,477],[1604,526],[1590,575],[1519,603],[1421,626],[1324,645],[1218,652],[1134,651],[1054,627],[1669,599],[1733,614],[1791,652],[1812,723],[1798,804],[1732,840],[1642,871],[1569,892],[1480,908],[1388,911],[1289,908],[1195,892],[1108,870],[1031,837],[954,793],[915,753],[1839,872],[1902,930],[1897,1004],[1844,1056],[1749,1120],[1677,1135],[1510,1154],[1414,1165],[1229,1156],[1046,1140],[941,1106],[872,1074],[829,1049],[767,1001],[720,962],[681,910],[677,845],[770,772],[835,731],[884,698],[884,621],[921,587],[989,590],[983,516],[1027,467],[1091,433],[1153,417],[1193,383],[1237,336],[1290,312],[1334,283]];
+const DOTPAGE=L.findIndex(l=>l.b==='p36')+1,dotsSvg=document.getElementById('dots'),dotPath=dotsSvg.querySelector('path'),dotPen=dotsSvg.querySelector('circle');
+const segLen=DOTS.slice(1).map((p,i)=>Math.hypot(p[0]-DOTS[i][0],p[1]-DOTS[i][1])),dotTotal=segLen.reduce((a,b)=>a+b,0);
+let dotsOn=false,dotsT0=0,dotsRaf=0;
+function drawDots(now){
+  const T=Math.min(1,(now-dotsT0)/7000);let want=T*dotTotal,d=`M${DOTS[0][0]} ${DOTS[0][1]}`,pen=DOTS[0];
+  for(let i=0;i<segLen.length&&want>0;i++){const f=Math.min(1,want/segLen[i]),a=DOTS[i],b=DOTS[i+1];
+    pen=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];d+=`L${pen[0]} ${pen[1]}`;want-=segLen[i]}
+  dotPath.setAttribute('d',d);dotPen.setAttribute('cx',pen[0]);dotPen.setAttribute('cy',pen[1]);dotPen.style.opacity=T<1?1:0;
+  dotsRaf=dotsOn&&T<1?requestAnimationFrame(drawDots):0;
+}
+function updateDots(){
+  const show=cur===DOTPAGE&&!busy;
+  if(show&&!dotsOn){dotsOn=true;dotsT0=performance.now()+350;dotPath.setAttribute('d','');dotsSvg.classList.add('on');if(!dotsRaf)dotsRaf=requestAnimationFrame(drawDots)}
+  else if(!show&&dotsOn){dotsOn=false;dotsSvg.classList.remove('on')}
+}
+// ---- sizing
+function size(){
+  const r=1600/1042,availW=innerWidth-40,availH=innerHeight-64-60;
+  pw=Math.floor(Math.min(availW/2,availH*r));ph=Math.round(pw/r);
+  document.documentElement.style.setProperty('--pw',pw+'px');document.documentElement.style.setProperty('--ph',ph+'px');
+  els.forEach((d,i)=>layoutCurl(i));render();
+}
+addEventListener('resize',size);
+
+// ---- controls
+document.getElementById('next').onclick=next;document.getElementById('prev').onclick=prev;
+document.getElementById('seek').max=N;
+document.getElementById('seek').oninput=e=>jump(+e.target.value);
+const snd=document.getElementById('snd');
+snd.onclick=()=>{sound=!sound;snd.setAttribute('aria-pressed',sound);document.getElementById('wave').style.display=sound?'':'none'};
+document.getElementById('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();next()}if(e.key==='ArrowLeft'){e.preventDefault();prev()}});
+size();
+const first=new Image();first.onload=first.onerror=()=>document.getElementById('load').style.opacity=0;first.src=url('p01');
+}
+</script>
+</body>
+</html>
